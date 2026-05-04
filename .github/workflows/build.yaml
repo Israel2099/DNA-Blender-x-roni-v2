@@ -1,0 +1,63 @@
+name: Build
+on:
+  workflow_dispatch:
+    inputs:
+      product-id:
+        description: "What Hammer Build workflow to use"
+        default: "individual-meta_human_dna-blender-python_3_11"
+        type: choice
+        required: true
+        options:
+          - "individual-meta_human_dna-blender-python_3_11"
+          - "indie_team-meta_human_dna-blender-python_3_11"
+          - "enterprise-meta_human_dna-blender-python_3_11"
+      version-tag:
+        description: "What versioned release tag of the source code to use."
+        default: "latest"
+        type: string
+        required: true
+
+jobs:
+  prepare:
+    uses: poly-hammer/poly-hammer-workflows/.github/workflows/re-use-hammer-prepare-inputs.yaml@main
+    with:
+      product-id: ${{ inputs.product-id }}
+      version-tag: ${{ inputs.version-tag }}
+      use-test-pypi: false
+
+  build:
+    needs: prepare
+    name: Build (Python ${{ matrix.python-version }})
+    permissions:
+      contents: read
+      checks: write
+      packages: read
+    strategy:
+      matrix:
+        python-version: ${{ fromJson(needs.prepare.outputs.python-versions) }}
+    uses: poly-hammer/poly-hammer-workflows/.github/workflows/re-use-hammer-build.yaml@main
+    secrets:
+      GH_PAT: ${{ secrets.GH_PAT }}
+    with:
+      product-id: ${{ needs.prepare.outputs.product-id }}
+      version-tag: ${{ needs.prepare.outputs.version-tag }}
+      python-version: ${{ matrix.python-version }}
+      use-test-pypi: ${{ fromJSON(needs.prepare.outputs.use-test-pypi) }}
+
+  release:
+    needs:
+      - prepare
+      - build
+    name: Release
+    permissions:
+      contents: read
+      checks: write
+      packages: read
+    uses: poly-hammer/poly-hammer-workflows/.github/workflows/re-use-hammer-deploy.yaml@main
+    secrets:
+      GH_PAT: ${{ secrets.GH_PAT }}
+    with:
+      product-id: ${{ needs.prepare.outputs.product-id }}
+      version-tag: ${{ needs.prepare.outputs.version-tag }}
+      python-versions: ${{ needs.prepare.outputs.python-versions }}
+      use-test-pypi: ${{ fromJSON(needs.prepare.outputs.use-test-pypi) }}
